@@ -1,0 +1,20 @@
+{% extends 'base.html' %}{% block title %}日志检索{% endblock %}
+{% block body %}
+<article class="panel">
+<form class="filters mb-3" @submit.prevent="searchLogs">
+<input type="search" aria-label="请求路径" placeholder="路径包含…" maxlength="128" v-model.trim="draft.path">
+<input type="number" aria-label="状态码" placeholder="状态码" min="100" max="599" v-model="draft.status_code">
+<input aria-label="请求方法" placeholder="方法，如 GET" pattern="[a-zA-Z]{1,24}" maxlength="24" size="12" v-model.trim="draft.method">
+<button class="primary" :disabled="loading">查询</button><button type="button" @click="clearLogs">清空条件</button>
+</form>
+<template v-if="data">
+<div class="rowhead"><h2>请求明细</h2>
+{% if admin %}<button @click="download" :disabled="busy||loading||!data.items.length"><i data-lucide="download"></i>导出 CSV</button>{% endif %}</div>
+<p class="sub">按请求时间倒序排列 · 路径不含查询参数{% if admin %} · 每次最多导出 5,000 条匹配记录{% endif %}</p>
+<div class="scroll"><table><thead><tr><th>时间</th><th>来源 ID</th><th>客户端</th><th>方法</th><th>请求路径</th><th>状态</th><th>耗时</th><th>发送量</th></tr></thead>
+<tbody><tr v-for="r in data.items" :key="r.id"><td v-text="stamp(r.time)"></td><td v-text="'#'+r.source_id"></td><td v-text="r.client_ip"></td><td v-text="r.request_method"></td><td class="logpath" v-text="r.request_uri"></td><td><span class="tag" :class="r.status_code>=500?'high':r.status_code>=400?'medium':'resolved'" v-text="r.status_code"></span></td><td v-text="ms(r.response_time_ms)"></td><td v-text="bytes(r.bytes_sent)"></td></tr></tbody></table></div>
+<div class="blank" v-if="!data.items.length">没有匹配的请求，请调整筛选条件或时间范围。</div>
+<div class="filters mt-3"><button v-if="history.length" :disabled="loading" @click="previous">上一页</button><span v-text="'第 '+(history.length+1)+' 页 · 本页 '+data.items.length+' 条'"></span><button v-if="data.next_cursor" :disabled="loading" @click="next">下一页</button></div>
+</template>
+</article>
+{% endblock %}

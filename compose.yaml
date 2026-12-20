@@ -1,0 +1,32 @@
+services:
+  nginx-logs:
+    build: .
+    image: accessrill:local
+    pull_policy: never
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      NGX_DEMO: "0"
+      NGX_LOG_ROOT: /logs
+      NGX_DETAIL_DAYS: "${NGX_DETAIL_DAYS:-0}"
+      NGX_SUMMARY_DAYS: "${NGX_SUMMARY_DAYS:-0}"
+      NGX_REGIONS_FILE: "${NGX_REGIONS_FILE:-}"
+      NGX_USERS_FILE: "${NGX_USERS_FILE:-}"
+      NGX_SETUP: "1"
+      NGX_WATCH_INTERVAL: "${NGX_WATCH_INTERVAL:-2}"
+      NGX_SOURCES_FILE: "${NGX_SOURCES_FILE:-}"
+      NGX_UTC_OFFSET_MINUTES: "${NGX_UTC_OFFSET_MINUTES:-}"
+      NGX_DETECT_SECONDS: "${NGX_DETECT_SECONDS:-0}"
+    volumes:
+      - nginx-data:/data
+      - ./config:/config:ro
+      - ./logs:/logs:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+volumes:
+  nginx-data: {}

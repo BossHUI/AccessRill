@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>首次安装 · AccessRill</title>
+<style>
+*{box-sizing:border-box}body{background:#f4f6fb;color:#20283e;font:15px/1.65 system-ui,sans-serif;margin:0;padding:4vh 16px}
+main{margin:auto;max-width:520px;padding:clamp(20px,5vw,40px);border:1px solid #e5e8f1;background:white;border-radius:20px;box-shadow:0 10px 35px #33409c0a}
+strong{font-size:19px;color:#6345eb}small{float:right;color:#62708f}h1{font-size:24px;margin-bottom:0}p{color:#5b6784}label{display:block;margin:16px 0;font-weight:600}input,button{margin-top:6px;display:block;width:100%;font:inherit;border-radius:9px;padding:10px 14px;border:1px solid #dce0ee}button{background:#6345eb;color:white;border:0;cursor:pointer}code{display:block;background:#f6f7fc;padding:9px;overflow-wrap:anywhere}#error{color:#af3642}button:disabled{opacity:.6}
+</style></head>
+<body><main><small>首次安装 · 1 / 2</small><strong>AccessRill</strong>
+<h1>创建管理员账号</h1>
+<p>请在宿主机读取 15 分钟内有效的一次性凭据。过期后重启容器即可重新生成。</p>
+<code>docker compose exec nginx-logs cat /data/nginx_analysis.db.setup-token</code>
+<form id="enroll">
+<label>一次性凭据<input name="token" required type="password" autocomplete="off"></label>
+<label>管理员账号<input name="name" pattern="[A-Za-z0-9_.\-]{1,40}" autocomplete="username" placeholder="英文字母、数字、点、短横线或下划线" required></label>
+<label>口令<input name="password" minlength="12" maxlength="256" type="password" autocomplete="new-password" placeholder="至少 12 个字符" required></label>
+<label>日志时区（UTC 偏移分钟）<input name="offset" type="number" min="-720" max="840" value="{{offset}}" {% if fixed %}readonly{% endif %} required></label>
+<p>{{'已由环境变量指定。' if fixed else '例如北京时间为 480。'}} 保存后使用新账号登录并接入日志。</p>
+<button>创建账号并继续</button><div role="alert" id="error"></div></form></main>
+<script>
+const f=document.getElementById("enroll");
+f.onsubmit=async e=>{
+ e.preventDefault();const b=f.querySelector("button");b.disabled=true;
+ try{
+ const r=await fetch("/setup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.fromEntries(new FormData(f)))});
+ if(!r.ok)throw Error((await r.json()).message);
+ f.reset();location.replace("/operations?welcome=1#connect")
+ }catch(err){document.getElementById("error").textContent=err.message;b.disabled=false}
+};
+</script></body></html>

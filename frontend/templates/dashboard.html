@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% block body %}
+<template v-if="data">
+<section class="cards">
+{% for name,icon in [('总请求数','arrow-left-right'),('独立 IP','users'),('平均响应时间','clock-3'),('错误率','circle-alert')] %}
+<article class="panel metric color{{loop.index}}"><div><i data-lucide="{{icon}}"></i>{{name}}</div>
+<strong v-text="metrics[{{loop.index0}}]"></strong>{% if loop.index==3 %}<small v-if="data.avg_response_time!=null">ms</small>{% elif loop.index==4 %}<small v-if="data.error_rate!=null">%</small>{% endif %}
+<div class="spark" id="spark{{loop.index0}}"></div></article>
+{% endfor %}</section>
+<div v-if="!data.total_requests" class="notice" v-text="period==='live'?'近 5 分钟无数据，历史日志可切回全部时间查看。':'当前范围暂无日志，可切换时间或导入文件。'"></div>
+<section class="split">
+<article class="panel trend"><div class="rowhead"><h2>请求趋势</h2>
+<div class="segments" v-if="period!=='live'"><button v-for="(v,k) in units" :class="{on:grain===k}" @click="change(k)" v-text="v"></button></div>
+<span v-else v-text="'上次刷新 '+refreshed"></span></div>
+<div class="legend"><b></b>请求数 <span>峰值 <strong v-text="data.peak_count??'—'"></strong></span></div>
+<div id="trend" class="plot"></div></article>
+<article class="panel codes"><h2>状态码分布</h2><div id="ring"></div>
+<div class="status" v-for="r in codes"><b :style="{background:r.color}"></b><span v-text="r.category"></span><strong v-text="num(r.count)"></strong><span v-text="decimal(r.percentage,2)+'%'"></span></div></article>
+<article class="panel routes"><div class="rowhead"><h2>热门路径 <em>TOP 10</em></h2><button class="link" @click="extras">更多统计<i data-lucide="chevron-right"></i></button></div>
+<div class="scroll"><table><thead><tr><th>排名</th><th>请求路径</th><th>请求数</th><th>平均耗时</th></tr></thead>
+<tbody><tr v-for="(r,i) in data.urls" @click="detail(r)" tabindex="0" @keyup.enter="detail(r)"><td><em v-text="i+1"></em></td><td class="path" v-text="r.url"></td><td><div class="bar"><b :style="{width:100*r.count/data.urls[0].count+'%'}"></b></div>{{' '}}<span v-text="num(r.count)"></span></td><td v-text="ms(r.avg_response_time)"></td></tr></tbody></table></div>
+<p class="blank" v-if="!data.urls.length">没有可展示的路径</p></article>
+<article class="panel latest"><div class="rowhead"><h2>最新告警</h2><a class="link" href="/anomaly">查看全部<i data-lucide="chevron-right"></i></a></div>
+<div class="blank" v-if="!data.alerts.items.length"><div class="symbol"><i data-lucide="shield-check"></i></div><h3>暂无未解决告警</h3><a href="/anomaly">前往异常检测</a></div>
+<div class="event" v-for="a in data.alerts.items"><b :class="a.severity"></b><div><strong v-text="types[a.type]"></strong><div v-text="a.message"></div><small v-text="stamp(a.time)"></small></div></div></article>
+</section>
+</template>
+<dialog ref="dialog">
+<div class="rowhead"><h2 v-text="modal"></h2><button class="icon" @click="$refs.dialog.close()" aria-label="关闭"><i data-lucide="x"></i></button></div>
+<div v-if="modal==='数据管理'">
+{% if demo %}<p>演示模式下，上传文件会与示例数据一起统计。分析真实日志时，请先按部署说明切换到独立数据集。</p>{% endif %}
+<label class="mb-3">文件格式 <select v-model="uploadFormat" :disabled="busy"><option value="auto">自动识别 CSV、JSON Lines、Common、Combined</option><option value="combined_time">Combined + 请求耗时（秒）</option><option v-for="f in formats" :value="f.fmt" v-text="f.name"></option></select></label>
+<label class="upload"><i data-lucide="file-up"></i><strong>选择日志文件</strong><span>请求上限 {{upload_limit}} MiB{% if demo %} · 无时区按 UTC{% endif %}</span>
+<input type="file" :disabled="busy" @change="upload"></label>
+<p role="status" v-text="result"></p>
+<div v-if="state"><h3>采集状态</h3><p v-text="num(state.total)+' 条记录 · '+(state.watch.running?'监听中':'未开启监听')+' · 待读 '+state.watch.pending_bytes+' 字节'"></p>
+<p v-if="state.watch.possible_gap">检测到文件变更，请核对轮转期间是否有缺口。</p>
+<p v-if="state.watch.error" v-text="'采集错误 '+state.watch.error"></p>
+<div v-for="r in state.sources" class="source"><strong v-text="'来源 #'+r.id+' · '+r.format+' · '+r.state"></strong>
+<div v-text="'写入 '+r.imported+' 条 · 跳过 '+r.skipped+' 条 · 错误 '+r.errors+' 条'"></div>
+<small v-text="'偏移 '+r.next_offset+' B · '+(r.updated_at||'未提交')+' UTC'"></small></div></div></div>
+<div v-if="modal==='更多统计'&&extra"><p v-text="'平均 QPS '+decimal(data.avg_qps,4)+' · 峰值 QPS '+data.peak_qps+' · '+bytes(data.total_bytes)"></p>
+<p v-text="'最高观测时段 '+stamp(extra.peak.highest?.time)+' · 日周期及周末规律暂无足够数据'"></p>
+<div v-for="group in extra.groups"><h3 v-text="group.title"></h3><div class="status" v-for="r in group.list"><span v-text="r[group.key]"></span><strong v-text="r.count"></strong></div></div></div>
+<div v-if="modal==='路径详情'&&selected"><h3 v-text="selected.url"></h3><p v-text="selected.count+' 次请求 · 平均 '+ms(selected.avg_response_time)+' · '+bytes(selected.bytes)"></p><p v-text="'错误率 '+decimal(selected.error_rate,2)+'%'"></p></div>
+</dialog>
+{% endblock %}

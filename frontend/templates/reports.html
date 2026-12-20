@@ -1,0 +1,17 @@
+{% extends 'base.html' %}{% block title %}访问报告{% endblock %}
+{% block body %}
+<div class="segments mb-3 report-tabs"><button v-for="(label,key) in {daily:'流量日报',visitors:'访客分析'}" :class="{on:report===key}" @click="report=key;data=null;load()" v-text="label"></button></div>
+<article class="panel" v-if="data && data.days">
+<div class="rowhead"><h2>每日流量</h2><small v-text="'共 '+data.days.length+' 个有记录的日期'"></small></div>
+<p class="sub">按分钟汇总，含已清理明细的历史数据。活跃分钟仅计算有请求的分钟，空白时段可能没有访问或缺少采集记录。</p>
+<div class="scroll" v-if="data.days.length"><table><thead><tr><th>日期</th><th>请求量</th><th>活跃分钟</th><th>4xx</th><th>5xx</th><th>错误率</th><th>平均耗时</th></tr></thead>
+<tbody><tr v-for="d in data.days" :key="d.day"><td v-text="d.day"></td><td v-text="num(d.requests)"></td><td v-text="d.observed"></td><td v-text="num(d.errors4)"></td><td v-text="num(d.errors5)"></td><td v-text="percent((d.errors4+d.errors5)*100/d.requests)"></td><td v-text="ms(d.avg_ms)"></td></tr></tbody></table></div>
+<div class="blank" v-else>该时段没有汇总记录。</div></article>
+<template v-if="data && data.sections">
+<section class="cards"><article v-for="(label,key) in {requests:'保留请求',ips:'独立 IP',pv:'估算 PV',uv:'估算 UV'}" class="panel metric"><div v-text="label"></div><strong v-text="num(data[key])"></strong></article></section>
+<p class="sub" v-text="'已分类 '+num(data.classified)+' 条，包含 UA 的请求 '+num(data.with_ua)+' 条。PV 排除常见静态资源、/api/ 和已识别爬虫。UV 按 IP 与 UA 组合去重，仅计可识别的非爬虫请求。'"></p>
+<section class="report-grid"><article class="panel" v-for="s in data.sections" :key="s.key"><div class="rowhead"><h2 v-text="s.title"></h2><small>按请求量 · 前 10</small></div>
+<div v-for="r in s.rows" class="report-bar"><div class="d-flex justify-content-between gap-2"><span class="text-truncate" v-text="r.label"></span><b v-text="num(r.n)"></b></div><progress :value="r.n" :max="data.requests"></progress></div>
+<p class="sub mt-3" v-if="!s.rows.length" v-text="s.key==='region'?'没有匹配的本地区域映射':s.key==='referrer'?'没有有效的来源域名':'缺少可识别的 User-Agent'"></p></article></section>
+</template>
+{% endblock %}

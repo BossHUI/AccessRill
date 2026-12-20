@@ -1,0 +1,18 @@
+{% extends 'base.html' %}{% block title %}性能分析{% endblock %}
+{% block body %}<template v-if="data">
+<section class="cards"><article class="panel metric" v-for="(v,k) in percentiles"><div v-text="v+' 响应时间'"></div><strong v-text="decimal(data.response_time[k],1)"></strong><small v-if="data.response_time[k]!=null">ms</small></article></section>
+<div class="notice mb-3" v-if="data.response_time.reason" v-text="data.response_time.reason==='no_latency'?'没有可用的耗时记录。请检查日志格式。':'精确分位数超过计算上限，请缩小时间范围。'"></div>
+<section class="split">
+<article class="panel"><div class="rowhead"><h2>错误率趋势</h2><div class="segments"><button v-for="(v,k) in units" :class="{on:grain===k}" @click="change(k)" v-text="v"></button></div></div>
+<p v-text="'综合错误率 '+percent(data.error_rate.overall_error_rate)+' · 5xx '+num(serverCount)+' 次'"></p>
+<div id="errors" class="plot"></div></article>
+<article class="panel"><h2>响应时间分布</h2><p v-text="'耗时覆盖率 '+percent(data.response_time.coverage*100)+' · '+num(data.response_time.valid_count)+' 条'"></p>
+<div id="latency" class="plot"></div></article>
+<article class="panel"><h2>传输流量</h2><p v-if="data.bandwidth.by_kind.length<=1" v-text="'总流量 '+bytes(data.bandwidth.total_bytes)+' · 平均 '+bytes(data.bandwidth.avg_per_second)+'/s · 峰值 '+bytes(data.bandwidth.peak_bytes_per_second)+'/s'"></p>
+<p v-else v-for="r in data.bandwidth.by_kind" v-text="r.bytes_kind+' · '+bytes(r.bytes)"></p>
+<div id="bandwidth" class="plot"></div></article>
+<article class="panel codes"><h2>状态码分布</h2><div id="ring"></div><div class="status" v-for="r in codes"><b :style="{background:r.color}"></b><span v-text="r.category"></span><strong v-text="r.count"></strong><span v-text="percent(r.percentage)"></span></div></article>
+</section>
+<article class="panel mt-3"><div class="rowhead"><h2>路径排行</h2><select v-model="rank" aria-label="排序"><option value="slow">平均耗时</option><option value="error">错误率</option><option value="traffic">流量</option></select></div>
+<div class="scroll"><table><thead><tr><th>路径</th><th>请求数</th><th>平均耗时</th><th>错误率</th><th>流量</th></tr></thead><tbody><tr v-for="r in rankings"><td class="path" v-text="r.url"></td><td v-text="r.count"></td><td v-text="ms(r.avg_response_time)"></td><td v-text="percent(r.error_rate)"></td><td v-text="bytes(r.bytes)"></td></tr></tbody></table></div></article>
+</template>{% endblock %}

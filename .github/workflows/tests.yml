@@ -1,0 +1,57 @@
+name: Platform checks
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_call:
+    inputs:
+      save_image:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -r requirements.txt
+      - run: pip check
+      - name: Verify demo startup
+        run: |
+          NGX_DB="$RUNNER_TEMP/demo.db" python - <<'PY'
+          import asyncio
+          from backend.app import app
+          async def check():
+              async with app.router.lifespan_context(app):
+                  with app.state.db.read() as conn:
+                      assert tuple(conn.execute("select count(*),sum(status_code=500) from logs").fetchone()) == (420,8)
+          asyncio.run(check())
+          PY
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start the candidate
+        run: |
+          docker build --build-arg VERSION="$(cat VERSION)" --build-arg REVISION="$GITHUB_SHA" --build-arg CREATED="$(date -u +%FT%TZ)" -t accessrill:local .
+          mkdir -p config logs
+          docker compose up -d --no-build --wait --wait-timeout 90
+          curl --fail http://127.0.0.1:8000/readyz
+          docker compose exec -T nginx-logs python -c 'import os; assert os.getuid()!=0; assert os.path.isfile("/data/nginx_analysis.db.setup-token")'
+      - if: always()
+        run: docker compose down
+      - if: inputs.save_image
+        run: docker save accessrill:local -o candidate.tar
+      - if: inputs.save_image
+        uses: actions/upload-artifact@v4
+        with:
+          name: tested-image
+          path: candidate.tar
+          retention-days: 1

@@ -1,0 +1,42 @@
+<!doctype html><html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}流量概览{% endblock %} · AccessRill</title>
+<link rel="icon" href="/static/logo.svg">
+<link rel="stylesheet" href="/static/vendor/bootstrap.min.css">
+<link rel="stylesheet" href="/static/css/style.css">
+<script defer src="/static/vendor/vue.global.prod.js"></script>
+<script defer src="/static/vendor/lucide.min.js"></script>
+{% if page in ('dashboard','performance') %}<script defer src="/static/vendor/echarts.min.js"></script>{% endif %}
+<script defer src="/static/js/api.js"></script>
+</head>
+<body data-page="{{page}}" data-demo="{{1 if demo else 0}}" data-admin="{{1 if admin else 0}}" data-refresh="{{refresh}}">
+<header><div class="wrap top">
+<a class="brand" href="/"><img src="/static/logo.svg" width="34" alt="">AccessRill</a>
+<nav>
+{% for key,path,icon,text in [('dashboard','/','layout-dashboard','流量概览'),('anomaly','/anomaly','shield-alert','异常告警'),('performance','/performance','activity','性能分析'),('reports','/reports','chart-column','访问报告'),('logs','/logs','search','日志检索'),('operations','/operations','server','运行状态')] %}
+<a class="{{'selected' if page==key else ''}}" href="{{path}}"><i data-lucide="{{icon}}"></i>{{text}}</a>
+{% endfor %}
+</nav><div class="tools"><span class="online"><b></b>{{username}} · {{'管理员' if admin else '只读'}}</span><a href="/docs" title="API 文档" aria-label="API 文档"><i data-lucide="book-open"></i></a></div>
+</div></header>
+<main class="wrap" id="app" v-cloak>
+<div class="heading"><div><div class="title"><h1>{{self.title()}}</h1><span class="badge-soft">{{'演示数据' if demo else ('文件监听' if watch else '本地数据')}}</span></div>
+{% if page=='operations' %}<div class="sub">上次刷新 <span v-text="refreshed"></span> · 全部来源</div>{% else %}
+<div class="sub">数据截至 <span v-text="stamp(range.latest)"></span> <span v-text="zone"></span></div>{% endif %}</div>
+<div class="actions">
+{% if page!='operations' %}
+<label class="select"><i data-lucide="calendar-days"></i><select aria-label="时间范围" v-model="period" @change="pick">
+<option value="all">全部时间</option><option value="day">最新日志日</option><option value="today">今天</option><option value="7">最近 7 天</option><option value="30">最近 30 天</option><option value="custom">自定义时间</option>
+{% if page=='dashboard' %}<option value="live">实时 5 分钟</option>{% endif %}</select><i data-lucide="chevron-down"></i></label>
+<select aria-label="日志来源" v-model="source" @change="chooseSource" class="source"><option value="">全部来源</option><option v-for="s in sources" :value="s.id" v-text="s.name"></option></select>
+{% endif %}
+<button class="icon" @click="load()" :disabled="loading" aria-label="刷新数据" title="刷新数据"><i data-lucide="refresh-cw"></i></button>
+{% if admin and page=='dashboard' %}<button class="primary" @click="manage"><i data-lucide="upload"></i>导入日志</button>
+{% elif admin and page=='anomaly' %}<button class="primary" @click="detect" :disabled="busy"><i data-lucide="scan-line"></i><span v-text="busy?'检测中…':'执行检测'"></span></button>{% endif %}
+</div></div>
+<form v-if="period==='custom'" @submit.prevent="load()" class="filters panel mb-3">UTC 起止时间
+<input type="datetime-local" v-model="start" required aria-label="开始时间"> 至 <input type="datetime-local" v-model="end" required aria-label="结束时间"><button>应用</button></form>
+<div class="notice" :class="{err:failure}" v-if="note" role="status"><span v-text="note"></span><button @click="note=''">关闭</button></div>
+<div v-if="loading&&!data" class="blank">正在加载数据…</div>
+{% block body %}{% endblock %}
+<footer>AccessRill v{{version}} <span>·</span> 本机 SQLite <span>·</span> IP 已脱敏</footer>
+</main></body></html>
