@@ -3,73 +3,21 @@ import io
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request, Response
-from pydantic import Field
 
 from ..access import require_admin
-from ..log_parser import mask
-from ..models import Window
-from ..services.stats import StatsService, iso
+from ..services.logs import Filters, Page, records, search
+from ..services.stats import StatsService
 from .deps import exclusive, ok
 
 router = APIRouter(prefix="/api/logs", tags=["日志检索"])
 EXPORT_LIMIT = 5000
 
 
-class Filters(Window):
-    status_code: int | None = Field(None, ge=100, le=599)
-    method: str | None = Field(None, pattern="^[A-Z]{1,24}$")
-    path: str | None = Field(None, max_length=128)
-
-
-class Page(Filters):
-    limit: int = Field(50, ge=1, le=100)
-    cursor: str | None = Field(None, pattern=r"^-?\d{1,19}\.\d{1,19}$")
-
-
-def records(s, limit, cursor=None):
-    q = s.q
-    conditions = []
-    args = []
-    for sql, val in (
-        ("status_code=?", q.status_code),
-        ("request_method=?", q.method),
-        ("instr(request_uri,?)>0", q.path),
-    ):
-        if val is not None:
-            conditions.append(sql)
-            args.append(val)
-    if cursor:
-        ts, i = map(int, cursor.split("."))
-        if not (-(2**63) <= ts < 2**63 and 0 < i < 2**63):
-            raise ValueError("游标无效")
-        conditions.append("(timestamp,id)<(?,?)")
-        args.extend((ts, i))
-    suffix = (
-        "".join(" and " + v for v in conditions)
-        + " order by timestamp desc,id desc limit ?"
-    )
-    for row in s.rows(
-        "id,timestamp,source_id,client_ip,request_method,request_uri,status_code,response_time_ms,bytes_sent",
-        suffix,
-        (*args, limit + 1),
-    ):
-        item = dict(row)
-        item["client_ip"] = mask(item["client_ip"])
-        item["time"] = iso(item["timestamp"])
-        yield item
-
-
 @router.get("")
 def logs(request: Request, q: Annotated[Page, Query()]):
     db = request.app.state.db
     with db.read() as c:
-        s = StatsService(c, db, q)
-        rows = list(records(s, q.limit, q.cursor))
-        cursor = None
-        if len(rows) > q.limit:
-            rows.pop()
-            cursor = f"{rows[-1]['timestamp']}.{rows[-1]['id']}"
-        return ok({"items": rows, "next_cursor": cursor, "time_range": s.range})
+        return ok(search(StatsService(c, db, q)))
 
 
 @router.get(

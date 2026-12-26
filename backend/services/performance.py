@@ -15,7 +15,7 @@ class PerformanceService:
     def __init__(self, stats):
         self.s = stats
 
-    def response(self):
+    def latency(self):
         s = self.s
         total, n, avg, low, high = s.rows(
             "count(*),count(response_time_ms),avg(response_time_ms),min(response_time_ms),max(response_time_ms)"
@@ -41,6 +41,22 @@ class PerformanceService:
             name: quantile(xs, p) if xs else None
             for name, p in zip(("median", "p90", "p95", "p99"), (0.5, 0.9, 0.95, 0.99))
         }
+        return dict(
+            **data,
+            total_requests=total,
+            reason=reason,
+            avg=avg,
+            min=low,
+            max=high,
+            std=pstdev(xs) if xs else None,
+            valid_count=n,
+            coverage=n / total if total else None,
+        )
+
+    def response(self):
+        s = self.s
+        data = self.latency()
+        n = data["valid_count"]
         bins = [0] * 5
         for i, count in s.rows(
             """case when response_time_ms<50 then 0 when response_time_ms<100 then 1
@@ -56,13 +72,6 @@ class PerformanceService:
         ]
         return dict(
             **data,
-            reason=reason,
-            avg=avg,
-            min=low,
-            max=high,
-            std=pstdev(xs) if xs else None,
-            valid_count=n,
-            coverage=n / total if total else None,
             distribution=dist,
             slow_uris=[
                 r

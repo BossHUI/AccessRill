@@ -27,6 +27,7 @@ def network(ip):
 
 class StatsService:
     def __init__(self, c, db, q):
+        self.db = db
         self.c, self.dataset, self.q = c, db.dataset, q
         self.unit = UNITS[q.granularity]
         self.offset = (
@@ -122,9 +123,12 @@ class StatsService:
         ).fetchone()
         return row[0] if row else None
 
+    def bucket(self, unit):
+        return f"(timestamp+({self.offset}))/{unit}*{unit}-({self.offset})"
+
     def series(self, unit=None):
         unit = unit or self.unit
-        bucket = f"(timestamp+({self.offset}))/{unit}*{unit}-({self.offset})"
+        bucket = self.bucket(unit)
         rows = self.rows(
             bucket
             + """ t,count(*) count,count(distinct client_ip) ips,sum(bytes_sent) bytes, avg(response_time_ms) avg_ms,
@@ -162,12 +166,18 @@ class StatsService:
             "avg": "avg_response_time",
             "bytes": "bytes",
             "error": "error_rate",
+            "5xx": "server_errors",
+            "rate_5xx": "rate_5xx",
         }[order]
         items = [
             dict(r)
             for r in self.rows(
                 """normalized_path url,count(*) count,
-        avg(response_time_ms) avg_response_time,sum(bytes_sent) bytes,100.0*avg(status_code>=400) error_rate""",
+        avg(response_time_ms) avg_response_time,count(response_time_ms) valid_count,
+        sum(bytes_sent) bytes,100.0*avg(status_code>=400) error_rate,
+        sum(status_code between 400 and 499) client_errors,
+        100.0*avg(status_code between 400 and 499) rate_4xx,
+        sum(status_code>=500) server_errors,100.0*avg(status_code>=500) rate_5xx""",
                 f"group by normalized_path order by {order} desc,url limit ?",
                 (limit,),
             )
@@ -177,14 +187,14 @@ class StatsService:
                 item["bytes"] = None
         return {"total": len(items), "urls": items}
 
-    def get_top_ips(self, limit=20):
+    def get_top_ips(self, limit=20, *, include_methods=True):
         ranked = self.rows(
             "client_ip,count(*) n",
             "group by client_ip order by n desc,client_ip limit ?",
             (limit,),
         )
         ips = {ip: {"ip": mask(ip), "count": n, "methods": {}} for ip, n in ranked}
-        if ips:
+        if ips and include_methods:
             placeholders = ",".join("?" for _ in ips)
             for ip, m, n in self.rows(
                 "client_ip,request_method,count(*)",

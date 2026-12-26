@@ -280,11 +280,18 @@ def store(db, items, ready):
     }
 
 
-def alerts(s, status=None, kind=None, severity=None, limit=20, cursor=None):
+def alerts(
+    s, status=None, kind=None, severity=None, limit=20, cursor=None, *, alert_id=None
+):
     where = "dataset_id=? and event_time>=? and event_time<?"
     where += " and instr(alert_key,?)=1"
     args = [s.dataset, s.start, s.end, s.scope_key + "|"]
-    for col, val in (("status", status), ("alert_type", kind), ("severity", severity)):
+    for col, val in (
+        ("status", status),
+        ("alert_type", kind),
+        ("severity", severity),
+        ("id", alert_id),
+    ):
         if val:
             where += " and " + col + "=?"
             args.append(val)
