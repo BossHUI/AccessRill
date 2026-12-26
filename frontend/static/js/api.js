@@ -124,6 +124,7 @@ function icons() {
   });
 }
 const app = Vue.createApp({
+  mixins: window.diagnostics ? [window.diagnostics] : [],
   data: () => ({
     page,
     period: demo === "1" ? "all" : "day",
@@ -170,6 +171,8 @@ const app = Vue.createApp({
       export: "导出 CSV",
       detect: "执行检测",
       resolve: "解决告警",
+      diagnose: "诊断任务",
+      review: "诊断复核",
       write: "写入请求",
     },
     checks: {
@@ -272,8 +275,8 @@ const app = Vue.createApp({
       if (this.period === "custom") {
         if (!this.start || !this.end || this.end <= this.start)
           throw Error("请填写有效的 UTC 起止时间");
-        q.start_time = this.start + ":00Z";
-        q.end_time = this.end + ":00Z";
+        q.start_time = new Date(this.start + "Z").toISOString();
+        q.end_time = new Date(this.end + "Z").toISOString();
       } else if (["7", "30", "today"].includes(this.period)) {
         const off = (this.range.offset_minutes || 0) * 60000;
         let now = Date.now();
@@ -293,6 +296,7 @@ const app = Vue.createApp({
     },
     chooseSource() {
       sessionStorage.setItem("source" + demo, this.source);
+      if (page === "diagnostics") this.alertId = null;
       this.load();
     },
     searchLogs() {
@@ -330,6 +334,7 @@ const app = Vue.createApp({
       if (this.period !== "custom") this.load();
       else {
         seq++;
+        if (page === "diagnostics") this.resetBoard();
         this.loading = false;
         this.data = null;
       }
@@ -342,10 +347,13 @@ const app = Vue.createApp({
       const id = ++seq;
       this.loading = true;
       this.note = "";
+      if (page === "diagnostics") this.resetBoard();
       try {
         const q = this.query();
         let d;
-        if (page === "reports") {
+        if (page === "diagnostics") {
+          d = await this.loadBoard(q, id);
+        } else if (page === "reports") {
           if (this.report === "daily") {
             for (const k of ["start_time", "end_time"])
               if (q[k] && this.period !== "custom") {
@@ -408,6 +416,8 @@ const app = Vue.createApp({
         await this.$nextTick();
         icons();
         this.paint();
+        if (id === 1 && ["#trend", "#errors", "#latency"].includes(location.hash))
+          document.getElementById(location.hash.slice(1))?.scrollIntoView();
       } catch (e) {
         if (id === seq) {
           if (e.message.includes("时间点过多") && this.grain !== "day") {
@@ -715,6 +725,7 @@ const app = Vue.createApp({
     if (page !== "operations")
       try {
         await this.updateSources();
+        if (window.diagnostics) this.restoreWindow();
       } catch (e) {
         this.msg(e.message, true);
         return;

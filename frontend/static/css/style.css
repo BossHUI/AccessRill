@@ -883,3 +883,72 @@ dialog select {
     padding: 18px 0;
   }
 }
+.diagnostics {
+  overflow-wrap: anywhere;
+}
+.diagnostics .windows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.diagnostics .counts {
+  grid-template-columns: repeat(auto-fit, minmax(138px, 1fr));
+}
+.diagnostics .windows > div,
+.hypothesis {
+  background: #f6f7fb;
+  border-radius: 12px;
+  padding: 15px;
+  min-width: 0;
+}
+.diagnostics .windows strong {
+  display: block;
+  margin-top: 5px;
+}
+.diagnostics .counts strong {
+  font-size: 19px;
+}
+.diagnostics small,
+.diagnostics .step span {
+  color: #606980;
+}
+.diagnostics .filters input {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.diagnostics select {
+  max-width: 100%;
+}
+.diagnostics .step,
+.diagnostics h3 {
+  margin: 16px 0 8px;
+}
+.diagnostics summary {
+  cursor: pointer;
+  color: var(--purple);
+}
+.diagnostics pre {
+  max-height: 320px;
+  background: #f6f7fb;
+  padding: 12px;
+}
+.diagnostics .hypothesis h3 {
+  margin-top: 0;
+}
+.diagnostics .hypothesis div {
+  margin-top: 6px;
+}
+@media (min-width: 861px) and (max-width: 1280px) {
+  .top:has(a[href="/diagnostics"]) {
+    gap: 2vw;
+  }
+  .top nav:has(a[href="/diagnostics"]) {
+    gap: 8px;
+    white-space: nowrap;
+    overflow-x: auto;
+  }
+  .top nav:has(a[href="/diagnostics"]) svg {
+    display: none;
+  }
+}

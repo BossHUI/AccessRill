@@ -5,9 +5,13 @@
 <section class="split">
 <article class="panel"><div class="rowhead"><h2>错误率趋势</h2><div class="segments"><button v-for="(v,k) in units" :class="{on:grain===k}" @click="change(k)" v-text="v"></button></div></div>
 <p v-text="'综合错误率 '+percent(data.error_rate.overall_error_rate)+' · 5xx '+num(serverCount)+' 次'"></p>
-<div id="errors" class="plot"></div></article>
+<div id="errors" class="plot"></div>
+{% if diagnostics and admin %}<div class="filters">
+<a v-if="!loading&&errorPeak" :href="diagnoseLink('diagnose-5xx', errorPeak)" v-text="'诊断 5xx 峰值 · '+stamp(errorPeak.time)+' · '+errorPeak.server_errors+' 次 →'"></a>
+<a v-if="!loading" :href="diagnoseLink('diagnose-5xx')">排查全窗 5xx</a></div>{% endif %}</article>
 <article class="panel"><h2>响应时间分布</h2><p v-text="'耗时覆盖率 '+percent(data.response_time.coverage*100)+' · '+num(data.response_time.valid_count)+' 条'"></p>
-<div id="latency" class="plot"></div></article>
+<div id="latency" class="plot"></div>
+{% if diagnostics and admin %}<a v-if="!loading" :href="diagnoseLink('diagnose-slow-request')">诊断慢请求 →</a>{% endif %}</article>
 <article class="panel"><h2>传输流量</h2><p v-if="data.bandwidth.by_kind.length<=1" v-text="'总流量 '+bytes(data.bandwidth.total_bytes)+' · 平均 '+bytes(data.bandwidth.avg_per_second)+'/s · 峰值 '+bytes(data.bandwidth.peak_bytes_per_second)+'/s'"></p>
 <p v-else v-for="r in data.bandwidth.by_kind" v-text="r.bytes_kind+' · '+bytes(r.bytes)"></p>
 <div id="bandwidth" class="plot"></div></article>

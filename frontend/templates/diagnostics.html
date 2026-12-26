@@ -1,0 +1,149 @@
+{% extends 'base.html' %}{% block title %}智能诊断{% endblock %}
+{% block body %}
+<div class="diagnostics">
+<div class="filters mb-3"><a :href="range.start?windowLink('logs',job?.scope||windowScope):'/logs'">日志检索 ↗</a>
+<a :href="range.start?windowLink('anomaly',job?.scope||windowScope):'/anomaly'">规则分析 ↗</a>
+<a :href="range.start?windowLink('performance',job?.scope||windowScope):'/performance'">性能图表 ↗</a></div>
+<template v-if="data">
+<div class="notice" v-if="data.warning" v-text="data.warning"></div>
+<div class="notice" v-if="aggregateAlert" v-text="'全站告警 #'+aggregateAlert+' · 将在单个来源内重新分析同类信号，无法直接关联全站告警。'"></div>
+<div v-if="!source" class="notice">请选择一个日志来源。诊断与历史报告仅在所选来源内可用。</div>
+<template v-else>
+{% if admin %}
+<article class="panel mb-3">
+<div class="rowhead"><h2>新建只读诊断</h2>
+<div class="filters">
+<select v-model="grain" aria-label="分析粒度"><option v-for="(v,k) in units" :value="k" v-text="v"></option></select>
+<select v-model="mode" aria-label="模型模式"><option value="rules" v-text="modes.rules"></option>
+<option v-if="data.mode!=='rules'" :value="data.mode" v-text="modes[data.mode]"></option></select>
+</div></div>
+<div class="windows">
+<div><small>查询窗口 · 含起点，不含终点</small><strong v-text="windowTime(range.start)+' 至 '+windowTime(range.end)+' '+zone"></strong></div>
+<div><small>等长前窗</small><strong v-text="windowTime(baselineStart)+' 至 '+windowTime(range.start)+' '+zone"></strong></div>
+</div>
+<p v-if="formChanged">时间已更改，请先应用筛选。</p>
+<form class="filters" @submit.prevent="startJob">
+<select aria-label="诊断技能" v-model="skill" @change="alertId=null">
+<option value="">自然语言问题</option><option v-for="(v,k) in skillNames" :value="k" v-text="v"></option></select>
+<input v-if="!skill" aria-label="诊断问题" v-model="question" maxlength="512" required placeholder="例如，哪些接口集中报错？">
+<span v-if="alertId" class="badge-soft" v-text="'核验来源告警 #'+alertId"></span>
+<button class="primary" :disabled="busy||running||loading||formChanged||active.length>0">开始诊断</button>
+</form>
+<p class="mt-3" v-text="'预算 · '+data.budget.tools+' 次工具 / '+data.budget.seconds+' 秒 / 单次 '+data.budget.timeout+' 秒 / 重试 '+data.budget.retries+' 次 / '+(mode==='rules'?'0 Token · $0':data.budget.rounds+' 轮模型 / '+num(data.budget.tokens)+' Token / '+money(data.budget.cost_microusd))"></p>
+<small v-if="mode!=='rules'">技能完成后模型可继续只读查询，发送脱敏统计与任务内编号。原始问题、路径、IP 和人工记录留在本机。</small>
+<small v-else>问题仅用于选择一种技能。来源和时间以筛选为准。报告在本机保存<span v-text="data.days?data.days+' 天':'，默认长期保留'"></span>。</small>
+</article>
+{% else %}<div class="notice">只读账号可以回放历史报告与查询脱敏证据。发起、控制及复核任务需要管理员权限。</div>{% endif %}
+<div class="filters mb-3">
+<select aria-label="回放历史报告" :value="job?.task_id||''" @change="openJob($event.target.value)" :disabled="running||busy">
+<option value="" disabled>回放历史报告 · 最近 20 次</option>
+<option v-for="t in [...active,...recent]" :value="t.task_id" v-text="[stamp(t.saved_at),skillNames[t.skill],t.endpoint,label(t.state),t.task_id.slice(0,6)].filter(Boolean).join(' · ')"></option>
+</select>
+<button v-if="job&&!running" @click="openJob(job.task_id)">重新核验</button>
+<small v-if="!job&&!recent.length">当前来源暂无历史任务</small>
+</div>
+</template>
+</template>
+<template v-if="job">
+<article class="panel mb-3">
+<div class="rowhead"><h2 v-text="(skillNames[job.skill]||'选择技能')+' · '+label(job.state)"></h2>
+<div class="filters" v-if="running">
+<strong v-text="job.trace.at(-1)?.tool||(job.trace.at(-1)?.kind==='model'?'模型核验':label(job.state))"></strong>
+{% if admin %}<button v-if="job.state==='running'" :disabled="busy" @click="changeJob('pause')">暂停</button>
+<button v-if="job.state==='paused'" :disabled="busy" @click="changeJob('resume')">恢复</button>
+<button v-if="['paused','running','created'].includes(job.state)" :disabled="busy" @click="changeJob('cancel')">取消</button>{% endif %}
+</div></div>
+<p v-text="'来源 #'+job.scope.source_id+' · '+windowTime(job.scope.start_time)+' 至 '+windowTime(job.scope.end_time)+' '+zone+' · '+units[job.scope.granularity]+' · '+modes[job.mode]+' · '+job.scope.actor"></p>
+<div class="notice" v-if="job.reason" v-text="label(job.reason)+' · 以下为已取得的结果，可转到日志检索或规则分析。'"></div>
+<div class="windows counts">
+<div><small>工具调用</small><strong v-text="job.usage.tools+' / '+job.budget.tools"></strong></div>
+<div><small>累计耗时</small><strong v-text="num(job.elapsed_ms)+' ms'"></strong></div>
+<div><small v-text="'Token · '+job.usage.rounds+' 轮模型'"></small><strong v-text="num(job.usage.tokens)"></strong></div>
+<div><small>费用 · USD</small><strong v-text="(job.usage.estimated?'估算 ':'')+money(job.usage.cost_microusd)"></strong></div>
+</div>
+<details :open="running||!!job.reason"><summary>查看工具轨迹与结果摘要</summary>
+<details v-for="(t,i) in job.trace" :id="t.ref||'step'+i" class="step">
+<summary><b v-text="(t.ref||i+1)+' · '+(t.tool||'模型')"></b> <span v-text="traceText(t)"></span> <small v-text="ms(t.elapsed_ms)"></small></summary>
+<pre v-text="JSON.stringify(t,null,2)"></pre></details>
+</details>
+<div v-if="job.verified?.length"><h3>模型核验通过的事实</h3><pre v-text="JSON.stringify(job.verified,null,2)"></pre></div>
+</article>
+<template v-if="job.observed">
+<article class="panel mb-3">
+<div class="rowhead"><h2 v-text="label(job.outcome)+' · '+(job.endpoint||job.location?.endpoint||job.location?.path||'当前来源')"></h2>
+<span class="badge-soft" v-text="label(job.verification_status)"></span></div>
+<h3>故障时间线与影响范围</h3>
+<strong v-if="job.location" v-text="stamp(job.first||job.location.first||job.location.peak?.start)+' 至 '+stamp(job.last||job.location.last||job.location.peak?.end)+' '+zone"></strong>
+<p v-if="job.observed.impact" v-text="'路径命中 '+job.observed.impact.affected.count+' 次，占该路径 '+percent(job.observed.impact.hit_rate_pct)+' · 其他路径命中 '+job.observed.impact.other_hits+' 次'"></p>
+<p v-if="job.location?.network" v-text="'增长网段 '+job.location.network"></p>
+<p v-if="trafficPeak" v-text="'增量最大的时间桶 · 前窗 '+trafficPeak.baseline+' 次，当前 '+trafficPeak.current+' 次，变化 '+trafficPeak.delta+' 次'"></p>
+<ul><li v-for="s in job.symptoms" v-text="symptom(s)"></li></ul>
+<template v-if="comparison">
+<div class="rowhead"><h3>窗口指标变化</h3><a :href="chartLink" v-text="comparison.ref+' · 返回'+(job.focus==='traffic'?'请求趋势':'性能图表')+' ↗'"></a></div>
+<p v-text="'前窗 '+windowTime(comparison.baseline.time_range.start)+' 至 '+windowTime(comparison.baseline.time_range.end)+' '+zone"></p>
+<div v-if="!comparison.comparable" class="notice">基线不可比。仅显示两个窗口的观测值，不推断增幅。</div>
+<div class="scroll"><table><thead><tr><th>指标</th><th>前窗</th><th>当前</th><th>变化（占比用百分点）</th></tr></thead>
+<tbody><tr v-for="(name,k) in metricLabels"><td v-text="name"></td><td v-text="num(comparison.baseline[k])"></td><td v-text="num(comparison.current[k])"></td><td v-text="num(comparison.delta?.[k])"></td></tr></tbody></table></div>
+</template>
+</article>
+<article v-if="job.evidence.length" class="panel mb-3">
+<div class="rowhead"><h2>请求证据</h2><small>点击编号重新回查 · 时间按站点时区显示</small></div>
+<p v-if="!job.observed.examples.complete">仅展示可回查的请求样本，影响数量以聚合统计为准。</p>
+<div class="scroll"><table><thead><tr><th>引用</th><th>请求时间</th><th>路径</th><th>状态码</th><th>耗时</th><th>脱敏来源</th></tr></thead>
+<tbody><tr v-for="r in job.observed.examples.items">
+<td><button class="link" @click="lookup(r)" v-text="r.request+' · '+r.ref"></button></td><td v-text="stamp(r.time)"></td><td v-text="r.method+' '+r.path"></td>
+<td v-text="r.status"></td><td v-text="ms(r.ms)"></td><td v-text="r.network"></td></tr></tbody></table></div>
+<p v-for="r in job.evidence.filter(r=>r.status!=='available')" v-text="r.request+' · '+label(r.status)"></p>
+</article>
+<article class="panel mb-3">
+<h2>候选原因与排查建议</h2>
+<p v-for="s in job.limitations" v-text="s"></p>
+<div v-if="job.missing.length" class="filters mb-3"><small>信息缺口</small><span v-for="m in job.missing" class="badge-soft" v-text="label(m)"></span></div>
+<div class="report-grid">
+<section v-for="(h,i) in job.hypotheses" class="hypothesis">
+<h3 v-text="h.candidate"></h3>
+<button v-if="job.verification_plan[i].source" class="link" @click="openJob(job.verification_plan[i].source.task_id)" v-text="'优先核实 · 参考历史 '+job.verification_plan[i].source.task_id.slice(0,8)+' v'+job.verification_plan[i].source.version"></button>
+<div v-for="(name,key) in {support:'支持',counter:'反驳'}">
+<b v-text="name"></b><span v-if="!h[key].length"> · 暂无</span>
+<div v-for="f in h[key]">
+<button class="link" v-if="requestFor(f.ref)" @click="lookup(requestFor(f.ref))" v-text="f.ref+' · '+requestFor(f.ref).request"></button>
+<a v-else :href="chartLink" v-text="f.ref+' ↗ '"></a>
+<span v-text="f.delta!=null?(f.observation==='path'?job.location.path:job.location.network)+' +'+f.delta+' 次':f.observation"></span></div>
+</div>
+<p v-text="'缺少 '+h.missing.join('、')"></p><span v-text="h.next_query"></span>
+</section></div>
+<template v-if="job.similar_events.length"><h3>相似事件 · 仅供排查参考</h3>
+<button v-for="e in job.similar_events" class="link" @click="openJob(e.task_id)" v-text="stamp(e.first)+' · '+e.endpoint+' · '+label(e.verification_status)+' · '+(e.confirmed_root_cause||e.task_id.slice(0,8))"></button></template>
+</article>
+<article class="panel mb-3" v-if="job.incident_type">
+<h2 v-text="'人工复核 · '+(job.confirmed_root_cause||label(job.verification_status))"></h2>
+<div class="step" v-for="r in job.review_history">
+<strong v-text="'v'+r.version+' · '+label(r.operation)+' · '+r.actor+' · '+stamp(r.reviewed_at)+(r.active?' · 生效中':'')"></strong>
+<p v-text="[r.cause,r.action,r.result,r.basis].filter(Boolean).join(' · ')"></p></div>
+{% if admin %}
+<details><summary>补充处理结果或复核根因</summary>
+<form class="config-form" @submit.prevent="changeJob('review')">
+<p>仅填写脱敏内容。确认或更正需要独立依据，访问日志只能定位现象。</p>
+<select v-model="review.operation" aria-label="复核操作">
+<option value="note">补充处理记录</option>
+<option v-if="job.evidence_valid&&job.verification_status!=='confirmed'" value="confirm">确认根因</option>
+<option v-if="job.verification_status==='confirmed'" value="correct">更正根因</option>
+<option v-if="['confirmed','invalidated'].includes(job.verification_status)" value="revoke">撤销确认</option></select>
+<template v-if="['confirm','correct'].includes(review.operation)">
+<label>根因<input v-model="review.cause" required maxlength="512"></label>
+<label>关联候选（可选）<select v-model="review.candidate"><option value="">不关联</option><option v-for="h in job.hypotheses" v-text="h.candidate" :value="h.candidate"></option></select></label>
+</template>
+<label>处理动作<input v-model="review.action" required maxlength="512"></label>
+<label>处理结果<input v-model="review.result" required maxlength="512"></label>
+<label>依据或工单<input v-model="review.basis" required maxlength="512"></label>
+<button class="primary" :disabled="busy">保存复核</button></form></details>
+{% endif %}
+</article>
+</template>
+</template>
+<dialog ref="dialog"><div class="rowhead"><h2>脱敏请求</h2><button class="icon" @click="$refs.dialog.close()" aria-label="关闭">×</button></div>
+<template v-if="sample"><b v-text="sample.request+' · '+sample.ref+' · '+stamp(sample.item.time)+' '+zone"></b>
+<p v-text="sample.item.request_method+' '+sample.item.request_uri"></p>
+<p v-text="'HTTP '+sample.item.status_code+' · '+ms(sample.item.response_time_ms)+' · '+sample.item.client_ip"></p></template></dialog>
+</div>
+{% endblock %}

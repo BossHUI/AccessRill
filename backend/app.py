@@ -1,3 +1,5 @@
+import logging
+import os
 import sqlite3
 from contextlib import asynccontextmanager
 
@@ -53,16 +55,19 @@ class UploadGuard:
         if scope["type"] == "http" and scope["method"] == "POST":
             headers = dict(scope["headers"])
             origin = headers.get(b"origin")
-            if scope["path"].startswith("/api/settings/") or scope["path"] == "/setup":
+            if (
+                scope["path"].startswith(("/api/settings/", "/api/diagnostics/"))
+                or scope["path"] == "/setup"
+            ):
                 length = headers.get(b"content-length", b"")
                 if (
                     not length.isdigit()
                     or len(length) > 8
                     or b"transfer-encoding" in headers
                 ):
-                    return await error(411, "设置请求需提供长度")(scope, receive, send)
+                    return await error(411, "请求需提供长度")(scope, receive, send)
                 if int(length) > 65536:
-                    return await error(413, "设置请求超过 64 KiB")(scope, receive, send)
+                    return await error(413, "请求超过 64 KiB")(scope, receive, send)
             if origin and origin not in (
                 b"http://" + headers.get(b"host", b""),
                 b"https://" + headers.get(b"host", b""),
@@ -100,6 +105,15 @@ class UploadGuard:
 def create_app(settings=None):
     settings = settings or cfg.Settings.env()
     installation = Installation(settings)
+    workbench = None
+    mode = os.getenv("NGX_AGENT_WEB", "off")
+    if mode != "off":
+        try:
+            from .routers.diagnostics import Workbench
+
+            workbench = Workbench(settings, mode)
+        except (ImportError, ValueError):
+            logging.getLogger(__name__).warning("智能诊断未启用，请检查可选依赖和配置")
 
     def begin(state):
         state.watch.start()
@@ -133,6 +147,8 @@ def create_app(settings=None):
                 begin(app.state)
             yield
         finally:
+            if workbench:
+                await workbench.close()
             cleanup.stop()
             monitor.stop()
             watch.stop()
@@ -189,6 +205,7 @@ def create_app(settings=None):
             name + ".html",
             {
                 "page": name,
+                "diagnostics": bool(workbench),
                 "version": cfg.VERSION,
                 "admin": request.state.role == "admin",
                 "username": request.state.username,
@@ -197,6 +214,13 @@ def create_app(settings=None):
                 "watch": bool(request.app.state.watch.files),
                 "upload_limit": cfg.MAX_UPLOAD_BYTES // 1048576,
             },
+        )
+
+    if workbench:
+        app.state.workbench = workbench
+        app.include_router(workbench.router)
+        app.add_api_route(
+            "/diagnostics", page, methods=["GET"], include_in_schema=False
         )
 
     @app.get("/docs", include_in_schema=False)

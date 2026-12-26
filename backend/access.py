@@ -36,6 +36,8 @@ def action(scope):
             "/api/settings/pause": "pause",
         }.get(path, "write")
     if scope["method"] == "POST":
+        if path.startswith("/api/diagnostics/"):
+            return "review" if path.endswith("/review") else "diagnose"
         return {"/api/data/import": "import", "/api/anomaly/detect": "detect"}.get(
             path, "resolve" if path.endswith("/resolve") else "write"
         )

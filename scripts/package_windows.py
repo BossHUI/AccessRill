@@ -22,6 +22,8 @@ FILES = [
     "compose.yaml",
     "README.md",
     "requirements.txt",
+    "requirements-agent.txt",
+    "requirements-mcp.txt",
     "test_log1.csv",
     "setup.cmd",
     "start.cmd",
@@ -34,6 +36,8 @@ FILES = [
     "docs/DEPLOY.md",
     "docs/OPERATIONS.md",
     "docs/RELEASE.md",
+    "docs/AGENT.md",
+    "docs/MCP.md",
 ]
 PATTERNS = [
     "backend/**/*.py",
@@ -42,6 +46,7 @@ PATTERNS = [
     "frontend/static/js/*.js",
     "frontend/static/logo.svg",
     "frontend/static/vendor/**/*",
+    "skills/**/*.md",
     "docs/overview.png",
     "docs/demo.gif",
     "docs/logs.png",

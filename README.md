@@ -5,8 +5,10 @@
 <h1 align="center">AccessRill</h1>
 
 <p align="center">
-  轻量、离线优先的 Nginx 日志分析平台，支持多站点采集、访客与流量日报、慢请求追踪和异常告警，单机 SQLite 即可运行。
+  轻量、离线优先的 Nginx 日志分析平台，支持多站点采集、访客与流量日报、慢请求追踪、异常告警和可选的 AIOps Agent，单机 SQLite 即可运行。
 </p>
+
+> 当前预发布版本为 **v0.2.0-beta.1**。本版本加入 MCP、Agent Skills、诊断记忆和智能诊断工作台，Agent 功能默认关闭。
 
 <p align="center">
   <a href="https://github.com/BossHUI/AccessRill/releases"><img alt="Release" src="https://img.shields.io/github/v/release/BossHUI/AccessRill?include_prereleases"></a>
@@ -178,9 +180,31 @@ NGX_WATCH_FILE=/var/log/nginx/access.log NGX_FORMAT=combined sh start.sh
 > [!WARNING]
 > 启动脚本仅绑定 `127.0.0.1:8000`。共享前请[配置账号](docs/OPERATIONS.md#账号和访问权限)和 HTTPS 代理。全部账号均可查看当前数据集中的所有来源。页面和 API 对客户端 IP 脱敏，SQLite 仍保存原始 IP。请限制日志、数据库和备份的访问权限，并在日志源端清除路径中的敏感信息。
 
+## 智能诊断工作台
+
+源码版默认关闭工作台。按快速开始准备好环境后，停止旧实例，在项目根目录用 PowerShell 启用离线诊断。
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-agent.txt
+$env:NGX_AGENT_WEB = "rules"
+.\start.cmd
+```
+
+选择演示日志来源，在「性能分析」点击「诊断 5xx 峰值」，核对查询窗口和预算后开始诊断。可逐条查看 8 次结算请求的脱敏证据，也可以从「异常告警」或[智能诊断](http://127.0.0.1:8000/diagnostics)发起任务。访问日志只能定位异常现象，确认根因仍需要独立证据。
+
+`rules` 模式不调用模型。工作台会在日志库旁创建独立的诊断记忆库，默认长期保留。设置 `NGX_AGENT_WEB=off` 并重启即可关闭。详见[工作台配置、权限与数据范围](docs/AGENT.md#智能诊断工作台)。
+
 ## API 与开发
 
-启动服务后，可通过 [Swagger UI](http://127.0.0.1:8000/docs) 调试 37 个操作，或下载 [OpenAPI JSON](http://127.0.0.1:8000/openapi.json)。以下查询演示数据的 5xx 集中时段。
+源码版可按需启用 [只读 MCP 服务](docs/MCP.md)，供本地客户端检索授权来源的日志、比较时间窗口和回查故障证据。默认安装不包含 MCP 依赖。
+
+[模型适配与 Agent Harness](docs/AGENT.md) 支持在本地回放诊断任务，限制工具次数、Token、耗时和费用，并逐项核验指标与证据。默认仅运行规则，模拟模型可离线使用。
+
+[诊断技能](docs/AGENT.md#本地诊断技能) 可从问题或已保存的告警发起多轮只读查询，定位 5xx、慢请求与流量突增。报告列出观测结果、反例、候选原因和待查证据。
+
+为技能命令添加 `--memory` 可启用[诊断记忆与证据回查](docs/AGENT.md#诊断记忆与证据回查)。报告保存在独立的 SQLite 文件中，支持相似事件检索、人工确认、更正与撤销。重放时会重新核对证据。
+
+启动服务后，可通过 [Swagger UI](http://127.0.0.1:8000/docs) 调试默认的 37 个操作，启用工作台后增加 7 个诊断操作。也可下载 [OpenAPI JSON](http://127.0.0.1:8000/openapi.json)。以下查询演示数据的 5xx 集中时段。
 
 ```sh
 curl "http://127.0.0.1:8000/api/performance/error-rate?start_time=2025-06-03T14:15:00Z&end_time=2025-06-03T14:16:00Z&granularity=minute"

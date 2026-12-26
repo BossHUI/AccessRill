@@ -13,7 +13,8 @@
 <div class="segments" v-if="period!=='live'"><button v-for="(v,k) in units" :class="{on:grain===k}" @click="change(k)" v-text="v"></button></div>
 <span v-else v-text="'上次刷新 '+refreshed"></span></div>
 <div class="legend"><b></b>请求数 <span>峰值 <strong v-text="data.peak_count??'—'"></strong></span></div>
-<div id="trend" class="plot"></div></article>
+<div id="trend" class="plot"></div>
+{% if diagnostics and admin %}<a v-if="!loading" :href="diagnoseLink('analyze-traffic-spike')">诊断请求量突增 →</a>{% endif %}</article>
 <article class="panel codes"><h2>状态码分布</h2><div id="ring"></div>
 <div class="status" v-for="r in codes"><b :style="{background:r.color}"></b><span v-text="r.category"></span><strong v-text="num(r.count)"></strong><span v-text="decimal(r.percentage,2)+'%'"></span></div></article>
 <article class="panel routes"><div class="rowhead"><h2>热门路径 <em>TOP 10</em></h2><button class="link" @click="extras">更多统计<i data-lucide="chevron-right"></i></button></div>
