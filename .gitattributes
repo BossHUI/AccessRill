@@ -1,5 +1,7 @@
 * text=auto eol=lf
 *.cmd text eol=crlf
 *.png binary
+*.gif binary
+*.mp4 binary
 *.whl binary
 frontend/static/vendor/** -text

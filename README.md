@@ -36,7 +36,9 @@
 > [!IMPORTANT]
 > 从旧版升级前，请先[备份数据库](docs/OPERATIONS.md#从旧版升级)。首次启动将数据库升级到版本 3，并按现有明细回填分钟汇总。
 
-[![流量概览截图，展示请求趋势、状态码分布、热门路径和最新告警](docs/overview.png)](docs/overview.png)
+**从 420 次请求中找出 8 次 HTTP 500** · [下载 48 秒高清演示（MP4）](https://github.com/BossHUI/AccessRill/raw/refs/heads/main/docs/demo.mp4) · [查看流量概览原图](docs/overview.png)
+
+[![使用 test_log1.csv 从流量概览追踪错误率峰值，按路径和状态码定位 8 次 POST /api/checkout 失败请求](docs/demo.gif)](https://github.com/BossHUI/AccessRill/raw/refs/heads/main/docs/demo.mp4)
 
 ## 最新预发布
 
@@ -92,7 +94,9 @@ sh start.sh
 
 - 全部时间共 420 次请求、122 个独立 IP、17 次错误。
 - 性能分析中 P95 约 185 ms，P99 约 3,218 ms。
-- 6 月 3 日 14:15 出现 8 次慢速 HTTP 500 请求，可在日志检索中筛选状态码 500。
+- 在「性能分析」中悬停查看 6 月 3 日 14 时的红色峰值，该小时的 5xx 占比为 50%。
+- 向下滚动到「路径排行」，按错误率排序，`/api/checkout` 以 31.03% 排在首位。
+- 在「日志检索」中输入路径 `/api/checkout` 和状态码 `500`，点击「查询」。8 次失败请求集中在 14:15:00–14:15:07 UTC，耗时 2.60–4.14 秒。
 - 访问报告展示估算 PV、UV 及浏览器和设备类型。
 
 <details>

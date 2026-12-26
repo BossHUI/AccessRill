@@ -43,6 +43,7 @@ PATTERNS = [
     "frontend/static/logo.svg",
     "frontend/static/vendor/**/*",
     "docs/overview.png",
+    "docs/demo.gif",
     "docs/logs.png",
     "docs/operations.png",
     "docs/reports.png",
