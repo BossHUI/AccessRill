@@ -29,6 +29,7 @@ setup-token
 # Private development materials
 /PLAN.md
 /assessment/
+/evaluation/
 /tests/
 /example/
 /examples/
